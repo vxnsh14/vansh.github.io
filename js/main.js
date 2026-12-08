@@ -430,7 +430,7 @@ const initEasterEgg = () => {
     const artwork = document.createElement('div');
     artwork.className = 'fastfetch-artwork';
     const cat = document.createElement('img');
-    cat.src = new URL('assets/cat.gif', document.baseURI).href;
+    cat.src = new URL('assets/cat.gif?v=20261208-3', document.baseURI).href;
     cat.alt = 'Pixel-art cat mascot';
     cat.width = 120;
     cat.height = 120;
@@ -447,7 +447,7 @@ const initEasterEgg = () => {
       ['OS', 'macOS-inspired terminal'],
       ['Host', 'vansh.github.io'],
       ['Shell', 'zsh-style portfolio shell'],
-      ['Theme', 'macOS dark'],
+      ['Theme', 'Material You'],
       ['Focus', 'C · Linux · Android'],
       ['Uptime', 'since you found this easter egg']
     ];
