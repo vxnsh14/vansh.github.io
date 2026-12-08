@@ -359,6 +359,337 @@ const initCursorCat = () => {
   if (isTouchDevice) startAnimation();
 };
 
+const initEasterEgg = () => {
+  const terminal = document.createElement('div');
+  terminal.className = 'easter-terminal';
+  terminal.setAttribute('role', 'dialog');
+  terminal.setAttribute('aria-modal', 'true');
+  terminal.setAttribute('aria-label', 'Vansh hidden terminal');
+  terminal.innerHTML = `
+    <div class="easter-window">
+      <div class="easter-bar">
+        <button class="easter-control easter-control--close" type="button" aria-label="Close terminal"></button>
+        <button class="easter-control easter-control--minimize" type="button" aria-label="Minimize terminal"></button>
+        <button class="easter-control easter-control--fullscreen" type="button" aria-label="Enter full screen"></button>
+        <span class="easter-title">Terminal — vansh</span>
+      </div>
+      <div class="easter-output" aria-live="polite"></div>
+      <form class="easter-prompt">
+        <div class="easter-input-row">
+          <label for="easter-command">vansh@MacBook-Pro <span>~</span> %</label>
+          <input id="easter-command" name="command" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Terminal command" placeholder="type a command">
+        </div>
+        <span class="easter-hint">Press Enter to run · ↑ ↓ for history</span>
+      </form>
+    </div>
+    <button class="easter-restore" type="button" aria-label="Restore terminal">
+      <img class="easter-restore-icon" src="assets/terminal.webp" alt="">
+    </button>`;
+  document.body.appendChild(terminal);
+
+  const toast = document.createElement('div');
+  toast.className = 'easter-toast';
+  toast.setAttribute('role', 'status');
+  document.body.appendChild(toast);
+  let toastTimer;
+
+  const showToast = message => {
+    toast.textContent = message;
+    toast.classList.add('show');
+    window.clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(() => toast.classList.remove('show'), 2600);
+  };
+
+  const closeTerminal = () => {
+    terminal.classList.remove('open');
+    terminal.classList.remove('minimized');
+    terminal.classList.remove('minimizing', 'restoring');
+    windowPanel.classList.remove('genie-minimizing', 'genie-restoring');
+    windowPanel.classList.remove('fullscreen');
+    terminal.querySelector('.easter-control--fullscreen').setAttribute('aria-label', 'Enter full screen');
+    document.body.classList.remove('vansh-mode');
+  };
+
+  const output = terminal.querySelector('.easter-output');
+  const prompt = terminal.querySelector('.easter-prompt');
+  const commandInput = terminal.querySelector('#easter-command');
+  const commandHistory = [];
+  let historyIndex = 0;
+  let numberToGuess;
+  const writeLine = (text, className = '') => {
+    const line = document.createElement('div');
+    if (className) line.className = className;
+    line.textContent = text;
+    output.appendChild(line);
+    output.scrollTop = output.scrollHeight;
+  };
+  const renderFastfetch = () => {
+    const card = document.createElement('div');
+    card.className = 'fastfetch-card';
+
+    const artwork = document.createElement('div');
+    artwork.className = 'fastfetch-artwork';
+    const cat = document.createElement('img');
+    cat.src = new URL('assets/cat.gif', document.baseURI).href;
+    cat.alt = 'Pixel-art cat mascot';
+    cat.width = 120;
+    cat.height = 120;
+    artwork.appendChild(cat);
+
+    const details = document.createElement('div');
+    details.className = 'fastfetch-details';
+    const heading = document.createElement('div');
+    heading.className = 'fastfetch-heading';
+    heading.textContent = '  vansh@MacBook-Pro';
+    details.appendChild(heading);
+
+    const rows = [
+      ['OS', 'macOS-inspired terminal'],
+      ['Host', 'vansh.github.io'],
+      ['Shell', 'zsh-style portfolio shell'],
+      ['Theme', 'macOS dark'],
+      ['Focus', 'C · Linux · Android'],
+      ['Uptime', 'since you found this easter egg']
+    ];
+    rows.forEach(([label, value]) => {
+      const row = document.createElement('div');
+      row.className = 'fastfetch-row';
+      const key = document.createElement('span');
+      key.className = 'fastfetch-key';
+      key.textContent = label;
+      const text = document.createElement('span');
+      text.className = 'fastfetch-value';
+      text.textContent = value;
+      row.append(key, text);
+      details.appendChild(row);
+    });
+
+    card.append(artwork, details);
+    output.appendChild(card);
+    output.scrollTop = output.scrollHeight;
+  };
+  const commands = {
+    help: () => [
+      'Available commands:',
+      '  help       show this list',
+      '  about      meet the human behind the keyboard',
+      '  projects   print the current build queue',
+      '  skills     display the skill tree',
+      '  whoami     identify the logged-in builder',
+      '  date       check the local clock',
+      '  joke       request a low-level laugh',
+      '  coffee     brew a virtual coffee',
+      '  fortune    receive a tiny piece of wisdom',
+      '  fastfetch  show the Apple-themed system card',
+      '  guess      start a number guessing game',
+      '  rps CHOICE play rock-paper-scissors',
+      '  ls / pwd   explore this pretend filesystem',
+      '  echo TEXT  repeat a message',
+      '  clear      clear the terminal'
+    ],
+    about: () => ['Vansh — CSE student, systems enthusiast, builder of things.', 'Currently exploring C, Linux kernel internals, and Android platforms.'],
+    projects: () => ['BUILD QUEUE', '  [in progress] Linux kernel internals & C', '  [in progress] AOSP & device trees', '  [next up] Something cool you have not seen yet.'],
+    skills: () => ['SKILL TREE', '  C               ████████░░  learning by building', '  Linux           ███████░░░  getting closer to the kernel', '  Android / AOSP  ███████░░░  shipping device-side magic'],
+    whoami: () => ['vansh', 'A curious human with a terminal and too many tabs open.'],
+    date: () => [new Date().toString()],
+    joke: () => ['There are 10 kinds of people: those who understand binary and those who do not.'],
+    coffee: () => ['  ( (', '   ) )', '........', 'One fresh cup of caffeine. Handle with care.'],
+    fortune: () => ['Fortune: the best bug is the one you turned into a feature.'],
+    ls: () => ['about.txt   projects/   skills.json   good-vibes.log'],
+    pwd: () => ['/Users/vansh/portfolio'],
+    clear: () => {
+      output.replaceChildren();
+      return [];
+    }
+  };
+
+  const runCommand = rawCommand => {
+    const trimmed = rawCommand.trim();
+    if (!trimmed) return;
+    writeLine(`vansh@MacBook-Pro ~ % ${trimmed}`, 'easter-command-line');
+    commandHistory.push(trimmed);
+    historyIndex = commandHistory.length;
+    const [name, ...args] = trimmed.split(/\s+/);
+    const command = name.toLowerCase();
+    if (command === 'fastfetch') {
+      renderFastfetch();
+    } else if (command === 'echo') {
+      writeLine(args.join(' '));
+    } else if (command === 'guess') {
+      if (!numberToGuess) {
+        numberToGuess = Math.floor(Math.random() * 10) + 1;
+        writeLine('I picked a number from 1 to 10. Try: guess 7', 'accent');
+      } else if (!/^\d+$/.test(args[0] || '') || Number(args[0]) < 1 || Number(args[0]) > 10) {
+        writeLine('Pick a whole number from 1 to 10. Example: guess 7', 'easter-error');
+      } else {
+        const guess = Number(args[0]);
+        if (guess === numberToGuess) {
+          writeLine(`You got it! ${guess} was the number. Run "guess" to play again.`, 'accent');
+          numberToGuess = undefined;
+        } else {
+          writeLine(`${guess < numberToGuess ? 'Too low' : 'Too high'} — try again with: guess NUMBER`);
+        }
+      }
+    } else if (command === 'rps') {
+      const choices = ['rock', 'paper', 'scissors'];
+      const choice = (args[0] || '').toLowerCase();
+      if (!choices.includes(choice)) {
+        writeLine('Choose one: rps rock, rps paper, or rps scissors');
+      } else {
+        const computer = choices[Math.floor(Math.random() * choices.length)];
+        const result = choice === computer ? 'It’s a tie!' :
+          (choices.indexOf(choice) - choices.indexOf(computer) + 3) % 3 === 1 ? 'You win!' : 'Computer wins!';
+        writeLine(`You: ${choice} · Mac: ${computer} · ${result}`, 'accent');
+      }
+    } else if (Object.prototype.hasOwnProperty.call(commands, command)) {
+      commands[command]().forEach((line, index) => {
+        const className = index === 0 && command !== 'clear' ? 'accent' : '';
+        writeLine(line, className);
+      });
+    } else {
+      writeLine(`zsh: command not found: ${name}`, 'easter-error');
+      writeLine('Tip: try "help" to see what this little shell can do.');
+    }
+  };
+
+  prompt.addEventListener('submit', event => {
+    event.preventDefault();
+    runCommand(commandInput.value);
+    commandInput.value = '';
+  });
+  commandInput.addEventListener('keydown', event => {
+    if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      if (historyIndex > 0) commandInput.value = commandHistory[--historyIndex];
+    } else if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      if (historyIndex < commandHistory.length - 1) commandInput.value = commandHistory[++historyIndex];
+      else {
+        historyIndex = commandHistory.length;
+        commandInput.value = '';
+      }
+    }
+  });
+
+  const openTerminal = () => {
+    if (terminal.classList.contains('open')) return;
+    output.textContent = '';
+    terminal.classList.add('open');
+    document.body.classList.add('vansh-mode');
+    writeLine('Last login: today on ttys001', 'easter-muted');
+    writeLine('Welcome to Vansh’s little corner of the Mac.', 'accent');
+    writeLine('Type "help" and press Enter to see the fun commands.');
+    renderFastfetch();
+    commandInput.focus();
+    showToast('secret terminal unlocked');
+  };
+
+  const windowPanel = terminal.querySelector('.easter-window');
+  const restoreButton = terminal.querySelector('.easter-restore');
+  const setGenieTarget = () => {
+    const originalTransition = windowPanel.style.transition;
+    windowPanel.style.transition = 'none';
+    terminal.classList.add('minimized');
+    const dockBounds = restoreButton.getBoundingClientRect();
+    terminal.classList.remove('minimized');
+    const panelBounds = windowPanel.getBoundingClientRect();
+    windowPanel.style.transition = originalTransition;
+    const dockCenterY = dockBounds.top + dockBounds.height / 2;
+    const scaledHalfHeight = panelBounds.height * .045;
+    const deltaY = dockCenterY + scaledHalfHeight - panelBounds.bottom;
+    windowPanel.style.setProperty('--genie-delta-y', `${deltaY}px`);
+    windowPanel.style.setProperty('--genie-mid-y', `${deltaY * .66}px`);
+  };
+  terminal.querySelector('.easter-control--close').addEventListener('click', closeTerminal);
+  terminal.querySelector('.easter-control--minimize').addEventListener('click', () => {
+    if (terminal.classList.contains('minimized') || terminal.classList.contains('minimizing')) return;
+    setGenieTarget();
+    terminal.classList.add('minimizing');
+    windowPanel.classList.add('genie-minimizing');
+  });
+  terminal.querySelector('.easter-control--fullscreen').addEventListener('click', event => {
+    const fullscreen = windowPanel.classList.toggle('fullscreen');
+    event.currentTarget.setAttribute('aria-label', fullscreen ? 'Exit full screen' : 'Enter full screen');
+  });
+  restoreButton.addEventListener('click', () => {
+    terminal.classList.remove('minimized');
+    setGenieTarget();
+    terminal.classList.add('restoring');
+    windowPanel.classList.add('genie-restoring');
+  });
+  windowPanel.addEventListener('animationend', event => {
+    if (event.target !== windowPanel) return;
+    if (event.animationName === 'easter-genie-minimize') {
+      windowPanel.classList.remove('genie-minimizing');
+      terminal.classList.remove('minimizing');
+      terminal.classList.add('minimized');
+      restoreButton.focus();
+    } else if (event.animationName === 'easter-genie-restore') {
+      windowPanel.classList.remove('genie-restoring');
+      terminal.classList.remove('restoring');
+      commandInput.focus();
+    }
+  });
+  terminal.addEventListener('click', event => {
+    if (event.target === terminal) closeTerminal();
+  });
+
+  const konami = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b', 'a'];
+  let konamiIndex = 0;
+  let logoClicks = 0;
+  let logoClickTimer;
+  let typedSecret = '';
+
+  window.unlockZeus = openTerminal;
+  window.unlockVansh = openTerminal;
+  document.querySelectorAll('.logo').forEach(logo => {
+    logo.addEventListener('click', event => {
+      logoClicks += 1;
+      window.clearTimeout(logoClickTimer);
+      logoClickTimer = window.setTimeout(() => { logoClicks = 0; }, 2200);
+      if (logoClicks === 5) {
+        event.preventDefault();
+        logoClicks = 0;
+        openTerminal();
+      }
+    });
+  });
+
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && terminal.classList.contains('open')) {
+      closeTerminal();
+      return;
+    }
+    const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+    if (event.key.length === 1) {
+      const target = event.target;
+      if (!(target instanceof Element) || !target.matches('input, textarea, [contenteditable="true"]')) {
+        typedSecret = (typedSecret + key).slice(-5);
+        if (typedSecret === 'vansh') {
+          typedSecret = '';
+          openTerminal();
+        }
+      }
+    }
+    if (key === konami[konamiIndex]) {
+      konamiIndex += 1;
+      if (konamiIndex === konami.length) {
+        konamiIndex = 0;
+        openTerminal();
+      }
+    } else {
+      konamiIndex = key === konami[0] ? 1 : 0;
+    }
+  });
+
+  if (['#vansh', '#zeus'].includes(location.hash.toLowerCase())) openTerminal();
+  window.addEventListener('hashchange', () => {
+    if (['#vansh', '#zeus'].includes(location.hash.toLowerCase())) openTerminal();
+  });
+
+  console.log('%cHIDDEN ROUTES FOUND', 'color:#8bd5ca;font-weight:bold', '\nType "vansh", click the logo 5 times, use ↑ ↑ ↓ ↓ ← → ← → B A, or run unlockVansh()');
+};
+
 const initTypewriter = () => {
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 
@@ -606,6 +937,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initAmbientCollision();
   initCursorCat();
   initTypewriter();
+  initEasterEgg();
   initSkillConnectors();
   const preloader = document.querySelector('.preloader');
   window.setTimeout(() => preloader?.classList.add('done'), 450);

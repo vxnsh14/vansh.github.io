@@ -1,11 +1,13 @@
-const CACHE_NAME = 'vansh-shell-v19';
+const CACHE_NAME = 'vansh-shell-v20';
 const APP_SHELL = [
   './',
   './index.html',
-  './css/style.css?v=20261010-6',
-  './js/main.js',
+  './css/style.css?v=20261208-11',
+  './js/main.js?v=20261208-10',
   './manifest.webmanifest',
-  './assets/zeus.jpg'
+  './assets/zeus.jpg',
+  './assets/cat.gif',
+  './assets/terminal.webp'
 ];
 
 self.addEventListener('install', event => {
