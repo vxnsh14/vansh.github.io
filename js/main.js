@@ -371,15 +371,15 @@ const initEasterEgg = () => {
         <button class="easter-control easter-control--close" type="button" aria-label="Close terminal"></button>
         <button class="easter-control easter-control--minimize" type="button" aria-label="Minimize terminal"></button>
         <button class="easter-control easter-control--fullscreen" type="button" aria-label="Enter full screen"></button>
-        <span class="easter-title">Terminal — vansh</span>
+        <span class="easter-title">zsh — vansh@MacBook-Pro</span>
       </div>
       <div class="easter-output" aria-live="polite"></div>
       <form class="easter-prompt">
         <div class="easter-input-row">
           <label for="easter-command">vansh@MacBook-Pro <span>~</span> %</label>
-          <input id="easter-command" name="command" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Terminal command" placeholder="type a command">
+          <input id="easter-command" name="command" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Terminal command" placeholder="try help, fastfetch, or snake">
         </div>
-        <span class="easter-hint">Press Enter to run · ↑ ↓ for history</span>
+        <span class="easter-hint">zsh 5.9 · Enter to run · ↑ ↓ history</span>
       </form>
     </div>
     <button class="easter-restore" type="button" aria-label="Restore terminal">
@@ -404,6 +404,11 @@ const initEasterEgg = () => {
     terminal.classList.remove('open');
     terminal.classList.remove('minimized');
     terminal.classList.remove('minimizing', 'restoring');
+    window.clearInterval(snakeGame.timer);
+    snakeGame.active = false;
+    snakeGame.canvas = undefined;
+    snakeGame.context = undefined;
+    snakeGame.status = undefined;
     windowPanel.classList.remove('genie-minimizing', 'genie-restoring');
     windowPanel.classList.remove('fullscreen');
     terminal.querySelector('.easter-control--fullscreen').setAttribute('aria-label', 'Enter full screen');
@@ -413,14 +418,154 @@ const initEasterEgg = () => {
   const output = terminal.querySelector('.easter-output');
   const prompt = terminal.querySelector('.easter-prompt');
   const commandInput = terminal.querySelector('#easter-command');
+  const promptPath = terminal.querySelector('.easter-input-row label span');
   const commandHistory = [];
+  const homeDirectory = '/Users/vansh';
+  let currentDirectory = homeDirectory;
   let historyIndex = 0;
   let numberToGuess;
+  const snakeGame = {
+    active: false,
+    paused: false,
+    started: false,
+    timer: undefined,
+    canvas: undefined,
+    context: undefined,
+    status: undefined,
+    segments: [],
+    direction: { x: 1, y: 0 },
+    nextDirection: { x: 1, y: 0 },
+    apple: undefined,
+    score: 0,
+    columns: 18,
+    rows: 14,
+    cellSize: 20
+  };
   const writeLine = (text, className = '') => {
     const line = document.createElement('div');
     if (className) line.className = className;
     line.textContent = text;
     output.appendChild(line);
+    output.scrollTop = output.scrollHeight;
+  };
+  const shellPath = () => currentDirectory === homeDirectory
+    ? '~'
+    : `~/${currentDirectory.slice(homeDirectory.length + 1)}`;
+  const updatePromptPath = () => { promptPath.textContent = shellPath(); };
+  const updateSnakeStatus = message => {
+    if (snakeGame.status) snakeGame.status.textContent = message;
+  };
+  const drawSnake = () => {
+    const { context, columns, rows, cellSize, segments, apple } = snakeGame;
+    if (!context) return;
+    context.clearRect(0, 0, columns * cellSize, rows * cellSize);
+    context.fillStyle = '#111a17';
+    context.fillRect(0, 0, columns * cellSize, rows * cellSize);
+    context.strokeStyle = 'rgba(255,255,255,.045)';
+    context.lineWidth = 1;
+    for (let x = 1; x < columns; x += 1) {
+      context.beginPath();
+      context.moveTo(x * cellSize, 0);
+      context.lineTo(x * cellSize, rows * cellSize);
+      context.stroke();
+    }
+    for (let y = 1; y < rows; y += 1) {
+      context.beginPath();
+      context.moveTo(0, y * cellSize);
+      context.lineTo(columns * cellSize, y * cellSize);
+      context.stroke();
+    }
+    segments.forEach((segment, index) => {
+      context.fillStyle = index === 0 ? '#b8f28b' : '#74c96b';
+      context.fillRect(segment.x * cellSize + 2, segment.y * cellSize + 2, cellSize - 4, cellSize - 4);
+    });
+    if (apple) {
+      context.fillStyle = '#ff6b5f';
+      context.beginPath();
+      context.arc((apple.x + .5) * cellSize, (apple.y + .54) * cellSize, cellSize * .34, 0, Math.PI * 2);
+      context.fill();
+      context.fillStyle = '#b8f28b';
+      context.fillRect((apple.x + .52) * cellSize, (apple.y + .08) * cellSize, 5, 4);
+    }
+  };
+  const placeSnakeApple = () => {
+    const emptyCells = [];
+    for (let y = 0; y < snakeGame.rows; y += 1) {
+      for (let x = 0; x < snakeGame.columns; x += 1) {
+        if (!snakeGame.segments.some(segment => segment.x === x && segment.y === y)) emptyCells.push({ x, y });
+      }
+    }
+    return emptyCells.length
+      ? emptyCells[Math.floor(Math.random() * emptyCells.length)]
+      : undefined;
+  };
+  const resetSnakeGame = () => {
+    window.clearInterval(snakeGame.timer);
+    snakeGame.segments = [
+      { x: 8, y: 7 },
+      { x: 7, y: 7 },
+      { x: 6, y: 7 }
+    ];
+    snakeGame.direction = { x: 1, y: 0 };
+    snakeGame.nextDirection = { x: 1, y: 0 };
+    snakeGame.score = 0;
+    snakeGame.apple = placeSnakeApple();
+    snakeGame.active = true;
+    snakeGame.paused = false;
+    snakeGame.started = false;
+    updateSnakeStatus('Press an arrow or WASD to start · P pause · R restart');
+    drawSnake();
+    snakeGame.timer = window.setInterval(() => {
+      if (document.hidden || !terminal.classList.contains('open') || terminal.classList.contains('minimized') || snakeGame.paused || !snakeGame.started) return;
+      snakeGame.direction = snakeGame.nextDirection;
+      const head = snakeGame.segments[0];
+      const nextHead = { x: head.x + snakeGame.direction.x, y: head.y + snakeGame.direction.y };
+      const ateApple = nextHead.x === snakeGame.apple?.x && nextHead.y === snakeGame.apple?.y;
+      const collisionBody = ateApple ? snakeGame.segments : snakeGame.segments.slice(0, -1);
+      const hitWall = nextHead.x < 0 || nextHead.y < 0 || nextHead.x >= snakeGame.columns || nextHead.y >= snakeGame.rows;
+      const hitSnake = collisionBody.some(segment => segment.x === nextHead.x && segment.y === nextHead.y);
+      if (hitWall || hitSnake) {
+        snakeGame.active = false;
+        window.clearInterval(snakeGame.timer);
+        updateSnakeStatus(`Game over · Score ${snakeGame.score} · Press R to play again`);
+        return;
+      }
+      snakeGame.segments.unshift(nextHead);
+      if (ateApple) {
+        snakeGame.score += 1;
+        snakeGame.apple = placeSnakeApple();
+        if (!snakeGame.apple) {
+          snakeGame.active = false;
+          window.clearInterval(snakeGame.timer);
+          updateSnakeStatus(`You filled the board! Final score: ${snakeGame.score}`);
+        } else {
+          updateSnakeStatus(`Score ${snakeGame.score} · Arrows / WASD move · P pause · R restart`);
+        }
+      } else {
+        snakeGame.segments.pop();
+      }
+      drawSnake();
+    }, 125);
+  };
+  const startSnakeGame = () => {
+    if (snakeGame.status?.parentElement) snakeGame.status.parentElement.remove();
+    const card = document.createElement('div');
+    card.className = 'snake-card';
+    const canvas = document.createElement('canvas');
+    canvas.className = 'snake-board';
+    canvas.width = snakeGame.columns * snakeGame.cellSize;
+    canvas.height = snakeGame.rows * snakeGame.cellSize;
+    canvas.setAttribute('role', 'img');
+    canvas.setAttribute('aria-label', 'Snake game board');
+    const status = document.createElement('div');
+    status.className = 'snake-status';
+    status.setAttribute('aria-live', 'polite');
+    card.append(canvas, status);
+    output.appendChild(card);
+    snakeGame.canvas = canvas;
+    snakeGame.context = canvas.getContext('2d');
+    snakeGame.status = status;
+    resetSnakeGame();
     output.scrollTop = output.scrollHeight;
   };
   const renderFastfetch = () => {
@@ -444,10 +589,10 @@ const initEasterEgg = () => {
     details.appendChild(heading);
 
     const rows = [
-      ['OS', 'macOS-inspired terminal'],
-      ['Host', 'vansh.github.io'],
-      ['Shell', 'zsh-style portfolio shell'],
-      ['Theme', 'Material You'],
+      ['OS', 'macOS Sequoia 15.0 (simulated)'],
+      ['Host', 'MacBook Pro · portfolio'],
+      ['Shell', 'zsh 5.9'],
+      ['Theme', 'Material You · macOS window'],
       ['Focus', 'C · Linux · Android'],
       ['Uptime', 'since you found this easter egg']
     ];
@@ -477,12 +622,24 @@ const initEasterEgg = () => {
       '  skills     display the skill tree',
       '  whoami     identify the logged-in builder',
       '  date       check the local clock',
+      '  cal        show this month’s calendar',
+      '  uname      inspect the simulated system',
+      '  uptime     see how long this shell has been open',
+      '  tree       explore the pretend home directory',
+      '  cat FILE   read a tiny file from the home folder',
+      '  cd DIR     move around the pretend filesystem',
+      '  history    revisit recent commands',
       '  joke       request a low-level laugh',
       '  coffee     brew a virtual coffee',
       '  fortune    receive a tiny piece of wisdom',
-      '  fastfetch  show the Apple-themed system card',
+      '  cowsay     let a terminal cow do the talking',
+      '  coinflip   flip a virtual coin',
+      '  8ball      ask the magic 8-ball',
+      '  matrix     enter the portfolio mainframe',
+      '  fastfetch  show the macOS system card',
       '  guess      start a number guessing game',
       '  rps CHOICE play rock-paper-scissors',
+      '  snake      play Snake · eat apples, avoid walls',
       '  ls / pwd   explore this pretend filesystem',
       '  echo TEXT  repeat a message',
       '  clear      clear the terminal'
@@ -492,13 +649,31 @@ const initEasterEgg = () => {
     skills: () => ['SKILL TREE', '  C               ████████░░  learning by building', '  Linux           ███████░░░  getting closer to the kernel', '  Android / AOSP  ███████░░░  shipping device-side magic'],
     whoami: () => ['vansh', 'A curious human with a terminal and too many tabs open.'],
     date: () => [new Date().toString()],
-    joke: () => ['There are 10 kinds of people: those who understand binary and those who do not.'],
+    joke: () => [
+      'There are 10 kinds of people: those who understand binary and those who do not.',
+      'I would tell you a UDP joke, but you might not get it.'
+    ],
     coffee: () => ['  ( (', '   ) )', '........', 'One fresh cup of caffeine. Handle with care.'],
-    fortune: () => ['Fortune: the best bug is the one you turned into a feature.'],
-    ls: () => ['about.txt   projects/   skills.json   good-vibes.log'],
-    pwd: () => ['/Users/vansh/portfolio'],
+    fortune: () => {
+      const fortunes = [
+        'The best bug is the one you turned into a feature.',
+        'A clean build is just a compiler saying “nice work.”',
+        'The next great idea is probably one terminal command away.',
+        'Keep calm and check the return value.'
+      ];
+      return [`Fortune: ${fortunes[Math.floor(Math.random() * fortunes.length)]}`];
+    },
+    ls: () => currentDirectory.endsWith('/projects')
+      ? ['kernel-notes/   android-device-tree/   next-big-thing/']
+      : ['about.txt   projects/   skills.json   good-vibes.log'],
+    pwd: () => [currentDirectory],
     clear: () => {
       output.replaceChildren();
+      window.clearInterval(snakeGame.timer);
+      snakeGame.active = false;
+      snakeGame.canvas = undefined;
+      snakeGame.context = undefined;
+      snakeGame.status = undefined;
       return [];
     }
   };
@@ -506,15 +681,95 @@ const initEasterEgg = () => {
   const runCommand = rawCommand => {
     const trimmed = rawCommand.trim();
     if (!trimmed) return;
-    writeLine(`vansh@MacBook-Pro ~ % ${trimmed}`, 'easter-command-line');
+    writeLine(`vansh@MacBook-Pro ${shellPath()} % ${trimmed}`, 'easter-command-line');
     commandHistory.push(trimmed);
     historyIndex = commandHistory.length;
-    const [name, ...args] = trimmed.split(/\s+/);
+    const tokens = (trimmed.match(/"[^"]*"|'[^']*'|\S+/g) || [])
+      .map(token => token.replace(/^(["'])(.*)\1$/, '$2'));
+    const [name, ...args] = tokens;
     const command = name.toLowerCase();
-    if (command === 'fastfetch') {
+    if (command === 'fastfetch' || command === 'neofetch') {
       renderFastfetch();
     } else if (command === 'echo') {
       writeLine(args.join(' '));
+    } else if (command === 'say') {
+      writeLine(args.join(' ') || 'Hello from the simulated shell.');
+    } else if (command === 'snake') {
+      writeLine('Snake unlocked · eat the apples, avoid the walls. Good luck!', 'accent');
+      startSnakeGame();
+    } else if (command === 'uname') {
+      writeLine(args.includes('-a')
+        ? 'Darwin MacBook-Pro.local 24.0.0 Darwin Kernel Version 24.0.0 arm64'
+        : 'Darwin');
+    } else if (command === 'uptime') {
+      writeLine('This zsh session has been up since you opened the terminal. 100% vibes.');
+    } else if (command === 'cal') {
+      const now = new Date();
+      const firstDay = new Date(now.getFullYear(), now.getMonth(), 1);
+      const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+      const month = now.toLocaleString(undefined, { month: 'long', year: 'numeric' });
+      const calendar = [`     ${month}`, 'Su Mo Tu We Th Fr Sa'];
+      let week = '   '.repeat(firstDay.getDay());
+      for (let day = 1; day <= daysInMonth; day += 1) {
+        week += `${String(day).padStart(2, ' ')} `;
+        if ((firstDay.getDay() + day) % 7 === 0 || day === daysInMonth) {
+          calendar.push(week.trimEnd());
+          week = '';
+        }
+      }
+      calendar.forEach(line => writeLine(line));
+    } else if (command === 'cd') {
+      const target = args[0] || '~';
+      if (target === '~' || target === homeDirectory) {
+        currentDirectory = homeDirectory;
+      } else if (target === '..' || target === '../') {
+        currentDirectory = homeDirectory;
+      } else if (target === 'projects' || target === '~/projects' || target === `${homeDirectory}/projects`) {
+        currentDirectory = `${homeDirectory}/projects`;
+      } else {
+        writeLine(`cd: no such directory: ${target}`, 'easter-error');
+      }
+      updatePromptPath();
+    } else if (command === 'cat') {
+      const filename = (args[0] || '').split('/').pop();
+      const files = {
+        'about.txt': ['Vansh · CSE student · systems enthusiast', 'Building things with C, Linux, and Android.'],
+        'skills.json': ['{', '  "learning": ["C", "Linux", "Android"],', '  "status": "always curious"', '}'],
+        'good-vibes.log': ['[ok] curiosity', '[ok] coffee', '[ok] keep shipping']
+      };
+      if (files[filename]) files[filename].forEach(line => writeLine(line));
+      else writeLine(`cat: ${args[0] || 'missing file'}: No such file`, 'easter-error');
+    } else if (command === 'tree') {
+      [
+        '/Users/vansh',
+        '├── about.txt',
+        '├── good-vibes.log',
+        '├── projects',
+        '│   ├── android-device-tree',
+        '│   ├── kernel-notes',
+        '│   └── next-big-thing',
+        '└── skills.json'
+      ].forEach(line => writeLine(line));
+    } else if (command === 'history') {
+      commandHistory.forEach((entry, index) => writeLine(`${String(index + 1).padStart(3, ' ')}  ${entry}`));
+    } else if (command === 'cowsay') {
+      const message = (args.join(' ') || 'Moo, ship something awesome!').slice(0, 42);
+      const border = '-'.repeat(message.length + 2);
+      [` ${border}`, `< ${message} >`, ` ${border}`, '        \\   ^__^', '         \\  (oo)\\_______', '            (__)\\       )\\/\\', '                ||----w |', '                ||     ||'].forEach(line => writeLine(line));
+    } else if (command === 'coinflip') {
+      writeLine(Math.random() < .5 ? '🪙 Heads!' : '🪙 Tails!', 'accent');
+    } else if (command === '8ball') {
+      const answers = ['Absolutely.', 'The terminal says yes.', 'Ask again after coffee.', 'Outlook: delightfully uncertain.', 'Signs point to ship it.'];
+      writeLine(answers[Math.floor(Math.random() * answers.length)], 'accent');
+    } else if (command === 'matrix') {
+      ['01001000 01001001 00100000 01010110 01000001 01001110 01010011 01001000', 'Wake up, Vansh...', 'The portfolio has you. Follow the white rabbit.'].forEach(line => writeLine(line, 'accent'));
+    } else if (command === 'banner') {
+      ['██╗   ██╗ █████╗ ███╗   ██╗███████╗██╗  ██╗', '╚██╗ ██╔╝██╔══██╗████╗  ██║██╔════╝██║  ██║', ' ╚████╔╝ ███████║██╔██╗ ██║███████╗███████║', '  ╚██╔╝  ██╔══██║██║╚██╗██║╚════██║██╔══██║', '   ██║   ██║  ██║██║ ╚████║███████║██║  ██║'].forEach(line => writeLine(line, 'accent'));
+    } else if (command === 'open') {
+      const destination = (args[0] || 'home').toLowerCase();
+      const destinations = { home: 'index.html', about: 'about.html', projects: 'projects.html', blogs: 'blogs.html', contact: 'contact.html' };
+      if (destinations[destination]) writeLine(`Opening ${destinations[destination]} in this portfolio...`);
+      else writeLine(`open: no such destination: ${destination}`, 'easter-error');
     } else if (command === 'guess') {
       if (!numberToGuess) {
         numberToGuess = Math.floor(Math.random() * 10) + 1;
@@ -541,6 +796,17 @@ const initEasterEgg = () => {
           (choices.indexOf(choice) - choices.indexOf(computer) + 3) % 3 === 1 ? 'You win!' : 'Computer wins!';
         writeLine(`You: ${choice} · Mac: ${computer} · ${result}`, 'accent');
       }
+    } else if (command === 'man') {
+      const target = args[0];
+      const manuals = {
+        snake: ['SNAKE(1) · Eat apples to grow. Avoid walls and yourself.', 'Move with arrows or WASD. P pauses; R restarts.'],
+        zsh: ['zsh(1) · A simulated zsh prompt for this portfolio.', 'Try help for the built-in command list.'],
+        sudo: ['sudo(8) · Administrative access is not available in this friendly sandbox.']
+      };
+      if (manuals[target]) manuals[target].forEach(line => writeLine(line));
+      else writeLine(`No manual entry for ${target || 'that command'}. Try: man snake`);
+    } else if (command === 'sudo') {
+      writeLine('vansh is not in the sudoers file. This incident will be reported to the cat.', 'easter-error');
     } else if (Object.prototype.hasOwnProperty.call(commands, command)) {
       commands[command]().forEach((line, index) => {
         const className = index === 0 && command !== 'clear' ? 'accent' : '';
@@ -548,7 +814,7 @@ const initEasterEgg = () => {
       });
     } else {
       writeLine(`zsh: command not found: ${name}`, 'easter-error');
-      writeLine('Tip: try "help" to see what this little shell can do.');
+      writeLine('zsh: command not found. Try "help" to see what this little shell can do.');
     }
   };
 
@@ -558,6 +824,7 @@ const initEasterEgg = () => {
     commandInput.value = '';
   });
   commandInput.addEventListener('keydown', event => {
+    if (snakeGame.active && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) return;
     if (event.key === 'ArrowUp') {
       event.preventDefault();
       if (historyIndex > 0) commandInput.value = commandHistory[--historyIndex];
@@ -577,8 +844,8 @@ const initEasterEgg = () => {
     terminal.classList.add('open');
     document.body.classList.add('vansh-mode');
     writeLine('Last login: today on ttys001', 'easter-muted');
-    writeLine('Welcome to Vansh’s little corner of the Mac.', 'accent');
-    writeLine('Type "help" and press Enter to see the fun commands.');
+    writeLine('Welcome to Vansh’s simulated macOS Sequoia terminal · zsh 5.9.', 'accent');
+    writeLine('A playful shell only — commands never run on your device. Type "help" to explore.');
     renderFastfetch();
     commandInput.focus();
     showToast('secret terminal unlocked');
@@ -603,6 +870,10 @@ const initEasterEgg = () => {
   terminal.querySelector('.easter-control--close').addEventListener('click', closeTerminal);
   terminal.querySelector('.easter-control--minimize').addEventListener('click', () => {
     if (terminal.classList.contains('minimized') || terminal.classList.contains('minimizing')) return;
+    if (snakeGame.active) {
+      snakeGame.paused = true;
+      updateSnakeStatus(`Paused · Score ${snakeGame.score} · Press P to resume`);
+    }
     setGenieTarget();
     terminal.classList.add('minimizing');
     windowPanel.classList.add('genie-minimizing');
@@ -659,6 +930,39 @@ const initEasterEgg = () => {
     if (event.key === 'Escape' && terminal.classList.contains('open')) {
       closeTerminal();
       return;
+    }
+    if (terminal.classList.contains('open') && !terminal.classList.contains('minimized') && snakeGame.canvas) {
+      const key = event.key.toLowerCase();
+      const directions = {
+        ArrowUp: { x: 0, y: -1 }, w: { x: 0, y: -1 },
+        ArrowDown: { x: 0, y: 1 }, s: { x: 0, y: 1 },
+        ArrowLeft: { x: -1, y: 0 }, a: { x: -1, y: 0 },
+        ArrowRight: { x: 1, y: 0 }, d: { x: 1, y: 0 }
+      };
+      if (snakeGame.active && (directions[event.key] || directions[key])) {
+        const direction = directions[event.key] || directions[key];
+        const isReverse = direction.x === -snakeGame.direction.x && direction.y === -snakeGame.direction.y;
+        if (!isReverse) {
+          snakeGame.nextDirection = direction;
+          snakeGame.started = true;
+          updateSnakeStatus(`Score ${snakeGame.score} · Arrows / WASD move · P pause · R restart`);
+        }
+        event.preventDefault();
+        return;
+      }
+      if (key === 'p' && snakeGame.active) {
+        snakeGame.paused = !snakeGame.paused;
+        updateSnakeStatus(snakeGame.paused
+          ? `Paused · Score ${snakeGame.score} · Press P to resume`
+          : `Score ${snakeGame.score} · Arrows / WASD move · P pause · R restart`);
+        event.preventDefault();
+        return;
+      }
+      if (key === 'r' && snakeGame.canvas) {
+        resetSnakeGame();
+        event.preventDefault();
+        return;
+      }
     }
     const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
     if (event.key.length === 1) {

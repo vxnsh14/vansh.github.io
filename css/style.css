@@ -301,6 +301,9 @@ main::before, main::after { display: none; }
 .easter-prompt input::placeholder { color: var(--terminal-placeholder); }
 .easter-hint { color: var(--terminal-hint); font: 11px 'Space Mono', monospace; }
 .easter-input-row label span { color: var(--terminal-path); }
+.snake-card { display: grid; justify-items: center; gap: 8px; margin: 12px 0 8px; white-space: normal; }
+.snake-board { display: block; width: min(100%, 360px); height: auto; border: 1px solid var(--terminal-border); border-radius: 8px; image-rendering: pixelated; }
+.snake-status { color: var(--terminal-muted); text-align: center; font: 10px/1.6 'Space Mono', monospace; }
 @media (max-width: 520px) {
   .fastfetch-card { grid-template-columns: 86px minmax(0, 1fr); gap: 12px; }
   .fastfetch-artwork { width: 86px; height: 132px; }
