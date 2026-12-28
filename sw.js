@@ -1,9 +1,9 @@
-const CACHE_NAME = 'vansh-shell-v42';
+const CACHE_NAME = 'vansh-shell-v43';
 const APP_SHELL = [
   './',
   './index.html',
   './css/style.css?v=20261228-18',
-  './js/main.js?v=20261228-9',
+  './js/main.js?v=20261229-10',
   './manifest.webmanifest',
   './assets/zeus.jpg',
   './assets/snowflake.png',

@@ -85,7 +85,10 @@ const initSnowfall = () => {
 
   const updateFlakeColor = () => {
     if (!icon.complete || !icon.naturalWidth) return;
-    const nextColor = getComputedStyle(root).getPropertyValue('--primary').trim();
+    const isLightTheme = root.dataset.theme === 'light';
+    const nextColor = isLightTheme
+      ? getComputedStyle(root).getPropertyValue('--primary').trim()
+      : '#ffffff';
     if (nextColor === flakeColor) return;
     tintedIcon.width = icon.naturalWidth;
     tintedIcon.height = icon.naturalHeight;
