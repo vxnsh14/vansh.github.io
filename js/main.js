@@ -16,50 +16,93 @@ if (savedTheme) root.dataset.theme = savedTheme;
 const initSnowfall = () => {
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const compactViewport = window.matchMedia('(max-width: 640px)');
-  const stage = document.createElement('div');
+  const tabletViewport = window.matchMedia('(max-width: 1024px)');
+  const stage = document.createElement('canvas');
   stage.className = 'snowfall-stage';
   stage.setAttribute('aria-hidden', 'true');
   document.body.prepend(stage);
 
-  const snowflakeCount = compactViewport.matches ? 44 : 84;
-  const flakes = Array.from({ length: snowflakeCount }, () => {
-    const element = document.createElement('span');
-    element.className = 'snowflake';
-    element.setAttribute('aria-hidden', 'true');
-    stage.appendChild(element);
+  const context = stage.getContext('2d', { alpha: true });
+  if (!context) throw new Error('Unable to initialize the snowfall canvas.');
 
-    const size = 7 + Math.random() * 16;
-    element.style.width = `${size}px`;
-    element.style.height = `${size}px`;
-    element.style.opacity = String(.2 + Math.random() * .48);
+  const icon = new Image();
+  const tintedIcon = document.createElement('canvas');
+  const iconContext = tintedIcon.getContext('2d');
+  if (!iconContext) throw new Error('Unable to initialize the snowflake icon canvas.');
+
+  const snowflakeCount = compactViewport.matches ? 22 : tabletViewport.matches ? 60 : 72;
+  const flakes = Array.from({ length: snowflakeCount }, () => {
     return {
-      element,
-      size,
+      size: 7 + Math.random() * 10,
+      opacity: .14 + Math.random() * .3,
       x: Math.random() * window.innerWidth,
       y: Math.random() * window.innerHeight,
-      speed: 16 + Math.random() * 34,
-      drift: (Math.random() - .5) * 16,
+      speed: 12 + Math.random() * 20,
+      drift: (Math.random() - .5) * 5,
       windFactor: .65 + Math.random() * .7,
-      sway: 3 + Math.random() * 9,
-      swayPeriod: 700 + Math.random() * 1000,
+      sway: 3 + Math.random() * 6,
+      swayOffset: 0,
+      swayPeriod: 3800 + Math.random() * 3200,
       phase: Math.random() * Math.PI * 2,
       rotation: Math.random() * 360,
-      spin: (Math.random() - .5) * 36
+      spin: (Math.random() - .5) * 12
     };
   });
 
-  let wind = (Math.random() - .5) * 10;
+  let width = window.innerWidth;
+  let height = window.innerHeight;
+  let flakeColor;
+  let wind = (Math.random() - .5) * 4;
   let targetWind = wind;
   let nextWindChange = 0;
   let previousTime;
   let lastFrameTime = 0;
   let animationFrame;
-  let scrollResumeTimer;
-  let isScrolling = false;
   const frameInterval = compactViewport.matches ? 1000 / 24 : 1000 / 30;
+
+  const render = () => {
+    if (!flakeColor) return;
+    context.clearRect(0, 0, width, height);
+    flakes.forEach(flake => {
+      context.save();
+      context.globalAlpha = flake.opacity;
+      context.translate(flake.x + flake.swayOffset, flake.y);
+      context.rotate(flake.rotation * Math.PI / 180);
+      context.drawImage(tintedIcon, -flake.size / 2, -flake.size / 2, flake.size, flake.size);
+      context.restore();
+    });
+  };
+
+  const resize = () => {
+    width = window.innerWidth;
+    height = window.innerHeight;
+    const pixelRatio = Math.min(window.devicePixelRatio || 1, 1.5);
+    stage.width = Math.round(width * pixelRatio);
+    stage.height = Math.round(height * pixelRatio);
+    context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+    render();
+  };
+
+  const updateFlakeColor = () => {
+    if (!icon.complete || !icon.naturalWidth) return;
+    const nextColor = getComputedStyle(root).getPropertyValue('--primary').trim();
+    if (nextColor === flakeColor) return;
+    tintedIcon.width = icon.naturalWidth;
+    tintedIcon.height = icon.naturalHeight;
+    iconContext.clearRect(0, 0, tintedIcon.width, tintedIcon.height);
+    iconContext.globalCompositeOperation = 'source-over';
+    iconContext.drawImage(icon, 0, 0);
+    iconContext.globalCompositeOperation = 'source-in';
+    iconContext.fillStyle = nextColor;
+    iconContext.fillRect(0, 0, tintedIcon.width, tintedIcon.height);
+    iconContext.globalCompositeOperation = 'source-over';
+    flakeColor = nextColor;
+    render();
+  };
+
   const animate = time => {
     animationFrame = undefined;
-    if (document.hidden || reducedMotion.matches) return;
+    if (document.hidden || reducedMotion.matches || !flakeColor) return;
     if (time - lastFrameTime < frameInterval) {
       animationFrame = window.requestAnimationFrame(animate);
       return;
@@ -68,49 +111,38 @@ const initSnowfall = () => {
     if (!previousTime) previousTime = time;
     const delta = Math.min((time - previousTime) / 1000, .04);
     previousTime = time;
-    const width = window.innerWidth;
-    const height = window.innerHeight;
     if (time >= nextWindChange) {
-      targetWind = (Math.random() - .5) * 28;
-      nextWindChange = time + 2800 + Math.random() * 4200;
+      targetWind = (Math.random() - .5) * 12;
+      nextWindChange = time + 5000 + Math.random() * 6000;
     }
-    wind += (targetWind - wind) * Math.min(delta * .55, 1);
+    wind += (targetWind - wind) * Math.min(delta * .22, 1);
 
     flakes.forEach(flake => {
-      const sway = Math.sin(time / flake.swayPeriod + flake.phase) * flake.sway;
-      flake.x += (wind * flake.windFactor + flake.drift + sway) * delta;
-      flake.y += (flake.speed + Math.cos(time / flake.swayPeriod + flake.phase) * 2) * delta;
+      const phase = time / flake.swayPeriod * Math.PI * 2 + flake.phase;
+      flake.swayOffset = Math.sin(phase) * flake.sway + Math.sin(phase * .47 + flake.phase * 1.7) * flake.sway * .18;
+      flake.x += (wind * flake.windFactor + flake.drift) * delta;
+      flake.y += (flake.speed + Math.cos(phase) * 2) * delta;
       flake.rotation += flake.spin * delta;
       if (flake.y > height + flake.size) {
         flake.y = -flake.size;
         flake.x = Math.random() * width;
       }
-      if (flake.x < -flake.size) {
-        flake.x = width + flake.size;
-      } else if (flake.x > width + flake.size) {
-        flake.x = -flake.size;
+      const drawX = flake.x + flake.swayOffset;
+      if (drawX < -flake.size) {
+        flake.x = width + flake.size - flake.swayOffset;
+      } else if (drawX > width + flake.size) {
+        flake.x = -flake.size - flake.swayOffset;
       }
-      flake.element.style.transform = `translate3d(${flake.x}px, ${flake.y}px, 0) rotate(${flake.rotation}deg)`;
     });
 
+    render();
     animationFrame = window.requestAnimationFrame(animate);
   };
 
   const startAnimation = () => {
-    if (!reducedMotion.matches && !document.hidden && !isScrolling && !animationFrame) {
+    if (!reducedMotion.matches && !document.hidden && !animationFrame && flakeColor) {
       animationFrame = window.requestAnimationFrame(animate);
     }
-  };
-  const pauseDuringScroll = () => {
-    if (!window.matchMedia('(pointer: coarse)').matches) return;
-    isScrolling = true;
-    if (animationFrame) window.cancelAnimationFrame(animationFrame);
-    animationFrame = undefined;
-    window.clearTimeout(scrollResumeTimer);
-    scrollResumeTimer = window.setTimeout(() => {
-      isScrolling = false;
-      startAnimation();
-    }, 180);
   };
   const stopAnimation = () => {
     if (animationFrame) window.cancelAnimationFrame(animationFrame);
@@ -118,7 +150,19 @@ const initSnowfall = () => {
     previousTime = undefined;
     lastFrameTime = 0;
   };
-  window.addEventListener('scroll', pauseDuringScroll, { passive: true });
+
+  const themeObserver = new MutationObserver(updateFlakeColor);
+  themeObserver.observe(root, { attributes: true, attributeFilter: ['data-theme'] });
+  icon.addEventListener('load', () => {
+    resize();
+    updateFlakeColor();
+    startAnimation();
+  }, { once: true });
+  icon.addEventListener('error', () => {
+    throw new Error(`Unable to load the snowflake icon: ${icon.src}`);
+  }, { once: true });
+  icon.src = new URL('assets/snowflake.png', document.baseURI).href;
+  window.addEventListener('resize', resize, { passive: true });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) stopAnimation();
     else startAnimation();
