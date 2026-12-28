@@ -13,54 +13,44 @@ try {
 }
 if (savedTheme) root.dataset.theme = savedTheme;
 
-const initAmbientCollision = () => {
+const initSnowfall = () => {
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const compactViewport = window.matchMedia('(max-width: 640px)');
-  let sizeScale = compactViewport.matches ? .7 : 1;
   const stage = document.createElement('div');
-  stage.className = 'ambient-stage';
+  stage.className = 'snowfall-stage';
   stage.setAttribute('aria-hidden', 'true');
   document.body.prepend(stage);
 
-  const orbs = [
-    { className: 'ambient-orb--primary', baseSize: 420, size: 420 * sizeScale, x: .86, y: .23, vx: -24, vy: 20, maxSpeed: 32, nextImpulse: 0 },
-    { className: 'ambient-orb--secondary', baseSize: 300, size: 300 * sizeScale, x: .17, y: .78, vx: 22, vy: -18, maxSpeed: 30, nextImpulse: 0 },
-    { className: 'ambient-orb--tertiary', baseSize: 190, size: 190 * sizeScale, x: .52, y: .45, vx: -16, vy: -22, maxSpeed: 26, nextImpulse: 0 },
-    { className: 'ambient-orb--accent', baseSize: 120, size: 120 * sizeScale, x: .38, y: .16, vx: 28, vy: 14, maxSpeed: 24, nextImpulse: 0 }
-  ].map(config => {
-    const element = document.createElement('div');
-    element.className = `ambient-orb ${config.className}`;
+  const snowflakeCount = compactViewport.matches ? 44 : 84;
+  const flakes = Array.from({ length: snowflakeCount }, () => {
+    const element = document.createElement('span');
+    element.className = 'snowflake';
     element.setAttribute('aria-hidden', 'true');
     stage.appendChild(element);
-    return { ...config, element };
+
+    const size = 7 + Math.random() * 16;
+    element.style.width = `${size}px`;
+    element.style.height = `${size}px`;
+    element.style.opacity = String(.2 + Math.random() * .48);
+    return {
+      element,
+      size,
+      x: Math.random() * window.innerWidth,
+      y: Math.random() * window.innerHeight,
+      speed: 16 + Math.random() * 34,
+      drift: (Math.random() - .5) * 16,
+      windFactor: .65 + Math.random() * .7,
+      sway: 3 + Math.random() * 9,
+      swayPeriod: 700 + Math.random() * 1000,
+      phase: Math.random() * Math.PI * 2,
+      rotation: Math.random() * 360,
+      spin: (Math.random() - .5) * 36
+    };
   });
 
-  const bounds = () => ({ width: window.innerWidth, height: window.innerHeight });
-  const positionOrbs = () => {
-    orbs.forEach(orb => {
-      orb.element.style.transform = `translate3d(${orb.x}px, ${orb.y}px, 0) translate3d(-50%, -50%, 0)`;
-    });
-  };
-  const resize = () => {
-    const { width, height } = bounds();
-    const nextSizeScale = compactViewport.matches ? .7 : 1;
-    if (nextSizeScale !== sizeScale) {
-      sizeScale = nextSizeScale;
-      orbs.forEach(orb => { orb.size = orb.baseSize * sizeScale; });
-    }
-    orbs.forEach(orb => {
-      orb.x = Math.min(width, Math.max(0, width * orb.xRatio));
-      orb.y = Math.min(height, Math.max(0, height * orb.yRatio));
-    });
-    positionOrbs();
-  };
-
-  orbs.forEach(orb => {
-    orb.xRatio = orb.x;
-    orb.yRatio = orb.y;
-  });
-  resize();
-
+  let wind = (Math.random() - .5) * 10;
+  let targetWind = wind;
+  let nextWindChange = 0;
   let previousTime;
   let lastFrameTime = 0;
   let animationFrame;
@@ -78,37 +68,31 @@ const initAmbientCollision = () => {
     if (!previousTime) previousTime = time;
     const delta = Math.min((time - previousTime) / 1000, .04);
     previousTime = time;
-    const { width, height } = bounds();
+    const width = window.innerWidth;
+    const height = window.innerHeight;
+    if (time >= nextWindChange) {
+      targetWind = (Math.random() - .5) * 28;
+      nextWindChange = time + 2800 + Math.random() * 4200;
+    }
+    wind += (targetWind - wind) * Math.min(delta * .55, 1);
 
-    orbs.forEach(orb => {
-      const radius = orb.size / 2;
-      if (time >= orb.nextImpulse) {
-        const angle = Math.random() * Math.PI * 2;
-        const impulse = 5 + Math.random() * 8;
-        orb.vx += Math.cos(angle) * impulse * delta;
-        orb.vy += Math.sin(angle) * impulse * delta;
-        orb.nextImpulse = time + 2600 + Math.random() * 4200;
+    flakes.forEach(flake => {
+      const sway = Math.sin(time / flake.swayPeriod + flake.phase) * flake.sway;
+      flake.x += (wind * flake.windFactor + flake.drift + sway) * delta;
+      flake.y += (flake.speed + Math.cos(time / flake.swayPeriod + flake.phase) * 2) * delta;
+      flake.rotation += flake.spin * delta;
+      if (flake.y > height + flake.size) {
+        flake.y = -flake.size;
+        flake.x = Math.random() * width;
       }
-      const speed = Math.hypot(orb.vx, orb.vy);
-      if (speed > orb.maxSpeed) {
-        orb.vx = orb.vx / speed * orb.maxSpeed;
-        orb.vy = orb.vy / speed * orb.maxSpeed;
+      if (flake.x < -flake.size) {
+        flake.x = width + flake.size;
+      } else if (flake.x > width + flake.size) {
+        flake.x = -flake.size;
       }
-      orb.x += orb.vx * delta;
-      orb.y += orb.vy * delta;
-      if (orb.x < -radius) {
-        orb.x = width + radius;
-      } else if (orb.x > width + radius) {
-        orb.x = -radius;
-      }
-      if (orb.y < -radius) {
-        orb.y = height + radius;
-      } else if (orb.y > height + radius) {
-        orb.y = -radius;
-      }
+      flake.element.style.transform = `translate3d(${flake.x}px, ${flake.y}px, 0) rotate(${flake.rotation}deg)`;
     });
 
-    positionOrbs();
     animationFrame = window.requestAnimationFrame(animate);
   };
 
@@ -134,7 +118,6 @@ const initAmbientCollision = () => {
     previousTime = undefined;
     lastFrameTime = 0;
   };
-  window.addEventListener('resize', resize, { passive: true });
   window.addEventListener('scroll', pauseDuringScroll, { passive: true });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) stopAnimation();
@@ -1238,7 +1221,7 @@ const initSkillConnectors = () => {
 };
 
 document.addEventListener('DOMContentLoaded', () => {
-  initAmbientCollision();
+  initSnowfall();
   initCursorCat();
   initTypewriter();
   initEasterEgg();
