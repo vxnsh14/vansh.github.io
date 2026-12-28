@@ -30,11 +30,11 @@ const initSnowfall = () => {
   const iconContext = tintedIcon.getContext('2d');
   if (!iconContext) throw new Error('Unable to initialize the snowflake icon canvas.');
 
-  const snowflakeCount = compactViewport.matches ? 22 : tabletViewport.matches ? 60 : 72;
-  const flakes = Array.from({ length: snowflakeCount }, () => {
+  const snowflakeCount = compactViewport.matches ? 30 : tabletViewport.matches ? 88 : 112;
+  const flakes = Array.from({ length: snowflakeCount }, (_, index) => {
     return {
-      size: 7 + Math.random() * 10,
-      opacity: .14 + Math.random() * .3,
+      size: 5 + index / (snowflakeCount - 1) * 23,
+      opacity: .4 + Math.random() * .48,
       x: Math.random() * window.innerWidth,
       y: Math.random() * window.innerHeight,
       speed: 12 + Math.random() * 20,
